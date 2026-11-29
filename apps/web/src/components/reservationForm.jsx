@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { DayPicker } from 'react-day-picker';
 import { ptBR } from 'date-fns/locale';
-import { format, parseISO, addDays } from 'date-fns';
+import { format, parseISO, addDays, startOfDay } from 'date-fns';
 
 import api from '../services/api';
 
@@ -25,11 +25,13 @@ function ReservationForm({ onSuccess }) {
     function handleChange(e) {
         const { name, value } = e.target;
 
-        // Impedir números e caracteres especiais no nome
-        if (name === 'guest_name') {
-            if (value !== '' && !/^[\p{L}\s]+$/u.test(value)) {
-                return;
-            }
+        // Permitir apenas letras e espaços no nome
+        if (
+            name === 'guest_name' &&
+            value !== '' &&
+            !/^[\p{L}\s]+$/u.test(value)
+        ) {
+            return;
         }
 
         setForm(prev => ({
@@ -38,8 +40,32 @@ function ReservationForm({ onSuccess }) {
         }));
     }
 
+    function getDataMinima(campo) {
+        const hoje = startOfDay(new Date());
+
+        if (campo === 'check_out' && form.check_in) {
+            const diaAposCheckin = addDays(
+                parseISO(form.check_in),
+                1
+            );
+
+            return diaAposCheckin > hoje
+                ? diaAposCheckin
+                : hoje;
+        }
+
+        return hoje;
+    }
+
     function selecionarData(campo, data) {
         if (!data) return;
+
+        // Impedir seleção de datas anteriores à mínima
+        const dataMinima = getDataMinima(campo);
+
+        if (startOfDay(data) < dataMinima) {
+            return;
+        }
 
         const valor = format(data, 'yyyy-MM-dd');
 
@@ -49,7 +75,7 @@ function ReservationForm({ onSuccess }) {
                 [campo]: valor
             };
 
-            // Impedir check-out anterior ou igual ao check-in
+            // Limpar check-out caso o novo check-in o invalide
             if (
                 campo === 'check_in' &&
                 prev.check_out &&
@@ -61,6 +87,7 @@ function ReservationForm({ onSuccess }) {
             return atualizado;
         });
 
+        setErro('');
         setCalendarioAberto(null);
     }
 
@@ -74,19 +101,29 @@ function ReservationForm({ onSuccess }) {
         e.preventDefault();
         setErro('');
 
-        if (!form.guest_name.trim()) {
-            setErro('Informe o nome do hóspede.');
+        const nome = form.guest_name.trim();
+
+        if (!/^[\p{L}]+(?:\s+[\p{L}]+)*$/u.test(nome)) {
+            setErro('Informe um nome válido, usando apenas letras.');
             return;
         }
 
-        if (!Number.isInteger(Number(form.room_number)) ||
-            Number(form.room_number) <= 0) {
+        const quarto = Number(form.room_number);
+
+        if (!Number.isSafeInteger(quarto) || quarto <= 0) {
             setErro('Informe um número de quarto válido.');
             return;
         }
 
         if (!form.check_in || !form.check_out) {
             setErro('Selecione as datas da hospedagem.');
+            return;
+        }
+
+        const hoje = format(new Date(), 'yyyy-MM-dd');
+
+        if (form.check_in < hoje) {
+            setErro('O check-in não pode ser anterior à data atual.');
             return;
         }
 
@@ -99,9 +136,10 @@ function ReservationForm({ onSuccess }) {
 
         try {
             await api.post('/reservations', {
-                ...form,
-                guest_name: form.guest_name.trim(),
-                room_number: Number(form.room_number)
+                guest_name: nome,
+                room_number: quarto,
+                check_in: form.check_in,
+                check_out: form.check_out
             });
 
             setForm({
@@ -112,7 +150,6 @@ function ReservationForm({ onSuccess }) {
             });
 
             setCalendarioAberto(null);
-
             onSuccess?.();
 
         } catch (error) {
@@ -127,13 +164,12 @@ function ReservationForm({ onSuccess }) {
 
     function renderizarCalendario(campo, titulo) {
         const valor = form[campo];
-        const selecionado = valor ? parseISO(valor) : undefined;
-        const aberto = calendarioAberto === campo;
+        const selecionado = valor
+            ? parseISO(valor)
+            : undefined;
 
-        const dataMinima =
-            campo === 'check_out' && form.check_in
-                ? addDays(parseISO(form.check_in), 1)
-                : undefined;
+        const aberto = calendarioAberto === campo;
+        const dataMinima = getDataMinima(campo);
 
         return (
             <div className="date-picker">
@@ -143,13 +179,16 @@ function ReservationForm({ onSuccess }) {
                     type="button"
                     className="date-trigger"
                     aria-expanded={aberto}
+                    aria-label={`${titulo}: ${formatarData(valor)}`}
                     onClick={() =>
                         setCalendarioAberto(
                             aberto ? null : campo
                         )
                     }
                 >
-                    <span>{formatarData(valor)}</span>
+                    <span className={!valor ? 'date-placeholder' : 'date-selected'}>
+    {formatarData(valor)}
+</span>
                     <CalendarDays size={19} />
                 </button>
 
@@ -158,19 +197,22 @@ function ReservationForm({ onSuccess }) {
                         <DayPicker
                             mode="single"
                             locale={ptBR}
+                            formatters={{
+                                formatCaption: (date) =>
+                                    format(date, 'MMMM yyyy', { locale: ptBR })
+                                        .toUpperCase()
+                            }}
                             weekStartsOn={0}
                             selected={selecionado}
                             defaultMonth={
-                                selecionado || dataMinima || new Date()
+                                selecionado || dataMinima
                             }
                             onSelect={data =>
                                 selecionarData(campo, data)
                             }
-                            disabled={
-                                dataMinima
-                                    ? { before: dataMinima }
-                                    : undefined
-                            }
+                            disabled={{
+                                before: dataMinima
+                            }}
                             showOutsideDays
                             animate
                         />
@@ -212,14 +254,26 @@ function ReservationForm({ onSuccess }) {
                         />
                     </label>
 
-                    {renderizarCalendario('check_in', 'Check-in')}
-                    {renderizarCalendario('check_out', 'Check-out')}
+                    {renderizarCalendario(
+                        'check_in',
+                        'Check-in'
+                    )}
+
+                    {renderizarCalendario(
+                        'check_out',
+                        'Check-out'
+                    )}
 
                 </div>
 
-                {erro && <p className="error">{erro}</p>}
+                {erro && (
+                    <p className="error">{erro}</p>
+                )}
 
-                <button type="submit" disabled={salvando}>
+                <button
+                    type="submit"
+                    disabled={salvando}
+                >
                     {salvando
                         ? 'Salvando...'
                         : 'Cadastrar reserva'}

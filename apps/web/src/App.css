@@ -1,4 +1,6 @@
 
+/* CONFIGURAÇÕES GERAIS */
+
 * {
     box-sizing: border-box;
 }
@@ -15,6 +17,8 @@ body {
     margin: 0 auto;
     padding: 32px 24px;
 }
+
+/* CABEÇALHO */
 
 .header {
     display: flex;
@@ -34,6 +38,8 @@ body {
     color: #64748b;
 }
 
+/* BOTÕES GERAIS */
+
 button {
     padding: 12px 20px;
     border: none;
@@ -43,9 +49,7 @@ button {
     cursor: pointer;
 }
 
-button:hover {
-    background: #03465c;
-}
+/* CARDS DE INDICADORES */
 
 .stats {
     display: grid;
@@ -63,7 +67,9 @@ button:hover {
     border-radius: 12px;
     box-shadow: 0 2px 8px #0000000a;
 
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition:
+        transform 0.2s ease,
+        box-shadow 0.2s ease;
 }
 
 .stat-card:hover {
@@ -83,6 +89,8 @@ button:hover {
     font-size: 30px;
 }
 
+/* TABELA DE RESERVAS */
+
 .reservations {
     background: white;
     padding: 24px;
@@ -99,7 +107,8 @@ table {
     border-collapse: collapse;
 }
 
-th, td {
+th,
+td {
     padding: 15px;
     text-align: left;
     border-bottom: 1px solid #e2e8f0;
@@ -110,7 +119,10 @@ th {
     font-size: 13px;
 }
 
+/* STATUS DAS RESERVAS */
+
 .status {
+    display: inline-block;
     padding: 6px 12px;
     border-radius: 20px;
     font-size: 12px;
@@ -136,25 +148,6 @@ th {
     color: #dc2626;
 }
 
-@media (max-width: 800px) {
-    .stats {
-        grid-template-columns: repeat(2, 1fr);
-    }
-}
-
-@media (max-width: 480px) {
-    .stats {
-        grid-template-columns: 1fr;
-    }
-
-    .header {
-        align-items: flex-start;
-        gap: 15px;
-        flex-direction: column;
-    }
-}
-
-
 /* FORMULÁRIO DE RESERVAS */
 
 .reservation-form {
@@ -172,6 +165,8 @@ th {
     font-size: 22px;
 }
 
+/* ORGANIZAÇÃO DOS CAMPOS */
+
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -188,17 +183,42 @@ th {
     font-weight: 600;
 }
 
+/* INPUTS: NOME E QUARTO */
+
 .form-grid input {
     width: 100%;
     padding: 12px 14px;
+
     border: 1px solid #cbd5e1;
     border-radius: 8px;
+
     background: #ffffff;
     color: #172b4d;
+
     font-family: inherit;
     font-size: 14px;
-    transition: border-color 0.2s, box-shadow 0.2s;
+
+    transition:
+        background-color 0.3s ease,
+        border-color 0.3s ease,
+        box-shadow 0.3s ease;
 }
+
+/* PLACEHOLDER DOS INPUTS */
+
+.form-grid input::placeholder {
+    color: #94a3b8;
+}
+
+/* HOVER DOS INPUTS */
+
+.form-grid input:hover {
+    background-color: #f0faff;
+    border-color: #b6e3f5;
+    color: #172b4d;
+}
+
+/* FOCO DOS INPUTS */
 
 .form-grid input:focus {
     outline: none;
@@ -206,46 +226,74 @@ th {
     box-shadow: 0 0 0 3px rgba(23, 107, 135, 0.15);
 }
 
-.reservation-form button {
+/* CAMPOS CHECK-IN E CHECK-OUT */
+
+.reservation-form .date-trigger {
+    background: #ffffff;
+    color: #03465c;
+
+    transition:
+        background-color 0.3s ease,
+        border-color 0.3s ease,
+        box-shadow 0.3s ease;
+}
+
+/* HOVER EXCLUSIVO DOS CAMPOS DE DATA */
+
+.reservation-form .date-trigger:hover {
+    background-color: #f0faff;
+    border-color: #b6e3f5;
+}
+
+/* TEXTO DOS CAMPOS DE DATA */
+
+.reservation-form .date-trigger span {
+    color: #94a3b8;
+}
+
+/* ÍCONES DOS CAMPOS DE DATA */
+
+.reservation-form .date-trigger svg {
+    color: #176b87;
+}
+
+/* BOTÃO CADASTRAR RESERVA */
+
+.reservation-form button[type="submit"] {
     display: block;
     margin: 0 auto;
 
     background: #176b87;
-    color: white;
+    color: #ffffff;
+
     border: none;
     padding: 13px 24px;
     border-radius: 8px;
+
     font-weight: 600;
     font-size: 14px;
     cursor: pointer;
+
+    transition:
+        background-color 0.3s ease,
+        transform 0.2s ease;
 }
 
-/* Hover suave nos campos do formulário */
+/* HOVER APENAS DO BOTÃO CADASTRAR */
 
-.form-grid input:hover,
-.reservation-form .date-trigger:hover {
-    background-color: #f0faff;
-    border-color: #b6e3f5;
-    color: #f0f0f0;
-}
-
-/* Efeito suave de transição */
-
-.form-grid input,
-.reservation-form .date-trigger {
-    transition: background-color 0.3s ease,
-                border-color 0.3s ease,
-                box-shadow 0.3s ease;
-}
-
-.reservation-form button:hover:not(:disabled) {
+.reservation-form button[type="submit"]:hover:not(:disabled) {
     background: #03465c;
+    transform: translateY(-2px);
 }
 
-.reservation-form button:disabled {
+/* BOTÃO DESABILITADO */
+
+.reservation-form button[type="submit"]:disabled {
     opacity: 0.6;
     cursor: not-allowed;
 }
+
+/* MENSAGENS DE ERRO */
 
 .reservation-form .error {
     color: #dc2626;
@@ -253,6 +301,12 @@ th {
 }
 
 /* RESPONSIVIDADE */
+
+@media (max-width: 800px) {
+    .stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
 
 @media (max-width: 600px) {
     .reservation-form {
@@ -263,8 +317,18 @@ th {
         grid-template-columns: 1fr;
     }
 
-    .reservation-form button {
+    .reservation-form button[type="submit"] {
         width: 100%;
     }
 }
 
+@media (max-width: 480px) {
+    .stats {
+        grid-template-columns: 1fr;
+    }
+
+    .header {
+        align-items: center;
+        text-align: center;
+    }
+}
