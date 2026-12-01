@@ -1,5 +1,8 @@
 const path = require('path');
 
+const { createClient } = require('redis');
+const { createAdapter } = require('@socket.io/redis-adapter');
+
 require('dotenv').config({
     path: path.resolve(__dirname, '../.env')
 });
@@ -17,6 +20,31 @@ const io = new Server(server, {
         origin: '*'
     }
 });
+
+const pubClient = createClient({
+    url: process.env.REDIS_URL || 'redis://127.0.0.1:6380'
+});
+
+const subClient = pubClient.duplicate();
+
+pubClient.on('error', error => {
+    console.error('Redis Publisher:', error.message);
+});
+
+subClient.on('error', error => {
+    console.error('Redis Subscriber:', error.message);
+});
+
+async function conectarRedis() {
+    await Promise.all([
+        pubClient.connect(),
+        subClient.connect()
+    ]);
+
+    io.adapter(createAdapter(pubClient, subClient));
+
+    console.log('Live Service conectado ao Redis!');
+}
 
 const PORT = Number(process.env.PORT) || 3002;
 
@@ -36,6 +64,7 @@ io.on('connection', (socket) => {
 });
 
 async function connectRabbitMQ() {
+    await conectarRedis();
     const connection = await amqp.connect({
         protocol: 'amqp',
         hostname: process.env.RABBITMQ_HOST,
