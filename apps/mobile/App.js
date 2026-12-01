@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from 'react';
 
+import { socket } from './src/services/socket';
+
 import {
   SafeAreaView,
   View,
@@ -297,6 +299,33 @@ async function handleValidarChave(reservationId) {
   // ==========================================
   // SINCRONIZAÇÃO AUTOMÁTICA
   // ==========================================
+
+
+useEffect(() => {
+
+    function atualizarReservas() {
+        console.log('Atualizando reservas via Socket.IO');
+
+        carregarReservas();
+    }
+
+    socket.on('connect', () => {
+        console.log('Mobile conectado ao Live Service');
+        atualizarReservas();
+    });
+
+    socket.on('reservationEvent', atualizarReservas);
+
+    socket.connect();
+
+    return () => {
+        socket.off('connect');
+        socket.off('reservationEvent', atualizarReservas);
+        socket.disconnect();
+    };
+
+}, []);
+
 
   useEffect(() => {
 
