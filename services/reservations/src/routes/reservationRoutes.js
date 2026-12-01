@@ -2,27 +2,37 @@
 const express = require('express');
 const router = express.Router();
 
-const reservationController =
-    require('../controllers/reservationController');
+const reservationController = require('../controllers/reservationController');
 
+// Reservas
 router.post('/', reservationController.createReservation);
-
 router.get('/', reservationController.getAllReservations);
 
-router.get('/:id', reservationController.getReservationById);
+// Sincronização Offline-First
+router.post('/sync', reservationController.syncReservation);
 
-router.patch(
-    '/:id/status',
-    reservationController.updateReservationStatus
-);
-
-router.post('/:id/check-in', reservationController.checkin);
-
+// Validação de chave digital
 router.post(
     '/digital-key/validate',
     reservationController.verifyDigitalKey
 );
 
+// Consultar reserva por ID
+router.get('/:id', reservationController.getReservationById);
+
+// Alterar status
+router.patch(
+    '/:id/status',
+    reservationController.updateReservationStatus
+);
+
+// Check-in por geolocalização
+router.post(
+    '/:id/check-in',
+    reservationController.checkin
+);
+
+// Gerar chave digital
 router.post(
     '/:id/digital-key',
     reservationController.createDigitalKey

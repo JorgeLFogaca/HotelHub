@@ -2,6 +2,7 @@
 const reservationService = require('../services/reservationService');
 const { publishReservationCreated } = require('../messaging/reservationPublisher');
 const { performCheckin } = require('../services/checkinService');
+const { sincronizarReserva } = require('../services/syncService');
 const {
     generateDigitalKey,
     validateDigitalKey
@@ -294,6 +295,49 @@ async function verifyDigitalKey(req, res) {
 }
 
 
+async function syncReservation(req, res) {
+    try {
+        const { operationId, reservation } = req.body || {};
+
+        const resultado = await sincronizarReserva(
+            operationId,
+            reservation
+        );
+
+        // Publicar somente quando a reserva for criada
+        if (!resultado.duplicate) {
+            try {
+                await publishReservationCreated(
+                    resultado.reservation
+                );
+            } catch (error) {
+                console.error(
+                    'Falha ao publicar evento sincronizado:',
+                    error.message
+                );
+            }
+        }
+
+        return res.status(resultado.statusCode).json({
+            message: resultado.duplicate
+                ? 'Operação já sincronizada anteriormente'
+                : 'Reserva sincronizada com sucesso',
+            duplicate: resultado.duplicate,
+            reservation: resultado.reservation
+        });
+
+    } catch (error) {
+        console.error('Erro na sincronização:', error.message);
+
+        return res.status(error.status || 500).json({
+            error: error.status
+                ? error.message
+                : 'Erro interno na sincronização'
+        });
+    }
+}
+
+
 module.exports = {
     createReservation,
     getAllReservations,
@@ -301,5 +345,6 @@ module.exports = {
     updateReservationStatus, 
     checkin,
     createDigitalKey,
-    verifyDigitalKey
+    verifyDigitalKey,
+    syncReservation
 };

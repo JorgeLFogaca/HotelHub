@@ -1,7 +1,7 @@
 
 const HOTEL_LOCATION = {
-    latitude: -28.638,
-    longitude: -53.606
+    latitude: -28.642,
+    longitude: -53.619,
 };
 
 // Distância máxima permitida para check-in (metros)
