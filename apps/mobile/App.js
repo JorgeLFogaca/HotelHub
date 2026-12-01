@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 
 import { socket } from './src/services/socket';
 
@@ -40,10 +40,14 @@ export default function App() {
 
   const [reservas, setReservas] = useState([]);
   const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState('');
 
   const [reservaProcessando, setReservaProcessando] = useState(null);
   const [chaveProcessando, setChaveProcessando] = useState(null);
+
+  const atualizandoReservas = useRef(false);
+  const atualizacaoPendente = useRef(false);
 
   const processando =
     reservaProcessando !== null ||
@@ -142,7 +146,6 @@ export default function App() {
         );
 
         return;
-
       }
 
       const expirada =
@@ -174,64 +177,62 @@ export default function App() {
   // VALIDAR CHAVE DIGITAL
   // ==========================================
 
-  
-async function handleValidarChave(reservationId) {
+  async function handleValidarChave(reservationId) {
 
-  if (processando) return;
+    if (processando) return;
 
-  setChaveProcessando(reservationId);
+    setChaveProcessando(reservationId);
 
-  try {
+    try {
 
-    const resultado = await validarChaveDigital(reservationId);
+      const resultado = await validarChaveDigital(reservationId);
 
-    if (resultado.valid) {
+      if (resultado.valid) {
 
-      Alert.alert(
-        'Acesso autorizado',
-        `Acesso simulado ao quarto ${resultado.roomNumber}.`
-      );
+        Alert.alert(
+          'Acesso autorizado',
+          `Acesso simulado ao quarto ${resultado.roomNumber}.`
+        );
 
-    } else {
+      } else {
 
-      Alert.alert(
-        'Acesso negado',
-        'Chave digital inválida, expirada ou revogada.'
-      );
+        Alert.alert(
+          'Acesso negado',
+          'Chave digital inválida, expirada ou revogada.'
+        );
+
+      }
+
+    } catch (error) {
+
+      if (
+        error.code === 'ECONNABORTED' ||
+        error.code === 'ETIMEDOUT' ||
+        error.code === 'ERR_NETWORK'
+      ) {
+
+        Alert.alert(
+          'Servidor indisponível',
+          'Não foi possível validar a chave digital. ' +
+          'Verifique a conexão com o servidor.'
+        );
+
+      } else {
+
+        Alert.alert(
+          'Não foi possível validar a chave',
+          error.response?.data?.error ||
+          error.message
+        );
+
+      }
+
+    } finally {
+
+      setChaveProcessando(null);
 
     }
-
-  } catch (error) {
-
-    if (
-      error.code === 'ECONNABORTED' ||
-      error.code === 'ETIMEDOUT' ||
-      error.code === 'ERR_NETWORK'
-    ) {
-
-      Alert.alert(
-        'Servidor indisponível',
-        'Não foi possível validar a chave digital. ' +
-        'Verifique a conexão com o servidor.'
-      );
-
-    } else {
-
-      Alert.alert(
-        'Não foi possível validar a chave',
-        error.response?.data?.error ||
-        error.message
-      );
-
-    }
-
-  } finally {
-
-    setChaveProcessando(null);
-
   }
-}
-
 
   // ==========================================
   // CARREGAR RESERVAS E CACHE LOCAL
@@ -239,56 +240,131 @@ async function handleValidarChave(reservationId) {
 
   async function carregarReservas() {
 
+    // Impedir atualizações simultâneas
+    if (atualizandoReservas.current) {
+
+      atualizacaoPendente.current = true;
+      return;
+
+    }
+
+    atualizandoReservas.current = true;
+
     try {
 
-      await inicializarBanco();
+      do {
 
-      // Carregar reservas armazenadas no SQLite
-      const locais = await buscarReservasLocais();
+        atualizacaoPendente.current = false;
 
-      setReservas(locais);
-      setCarregando(false);
-      setErro('');
+        let locais = [];
+        let cacheDisponivel = false;
 
-      // Buscar reservas atualizadas no servidor
-      try {
+        // Carregar reservas armazenadas no SQLite
+        try {
 
-        const response = await api.get('/reservations');
+          await inicializarBanco();
 
-        await salvarReservas(response.data);
+          locais = await buscarReservasLocais();
+          cacheDisponivel = true;
 
-        setReservas(response.data);
-        setErro('');
+          setReservas(locais);
+          setErro('');
 
-        console.log('Reservas sincronizadas com SQLite!');
+        } catch (error) {
 
-      } catch (networkError) {
-
-        console.log(
-          'API indisponível. Utilizando dados locais.'
-        );
-
-        if (locais.length === 0) {
-
-          setErro(
-            'Sem conexão e sem reservas armazenadas.'
+          console.error(
+            'Erro ao consultar cache SQLite:',
+            error.message
           );
 
+        } finally {
+
+          setCarregando(false);
+
         }
-      }
+
+        // Buscar reservas atualizadas no servidor
+        try {
+
+          const response = await api.get('/reservations');
+
+          // Atualizar a interface independentemente do cache
+          setReservas(response.data);
+          setErro('');
+
+          console.log(
+            'Reservas recebidas da API:',
+            response.data.length
+          );
+
+          // Atualizar o cache local separadamente
+          try {
+
+            await salvarReservas(response.data);
+
+            console.log('Cache SQLite atualizado!');
+
+          } catch (error) {
+
+            console.error(
+              'Erro ao atualizar cache:',
+              error.message
+            );
+
+          }
+
+        } catch (error) {
+
+          console.log(
+            'API indisponível:',
+            error.message
+          );
+
+          if (!cacheDisponivel) {
+
+            setErro(
+              'Servidor indisponível e erro ao acessar os dados locais.'
+            );
+
+          } else if (locais.length === 0) {
+
+            setErro(
+              'Sem conexão e sem reservas armazenadas.'
+            );
+
+          } else {
+
+            console.log(
+              'Utilizando reservas armazenadas no SQLite.'
+            );
+
+          }
+
+        }
+
+      } while (atualizacaoPendente.current);
 
     } catch (error) {
 
-      console.error('Erro no SQLite:', error);
+      console.error(
+        'Erro ao carregar reservas:',
+        error.message
+      );
 
-      setErro('Erro ao acessar os dados locais.');
+      setErro('Erro ao carregar reservas.');
 
     } finally {
 
+      atualizandoReservas.current = false;
       setCarregando(false);
+      setAtualizando(false);
 
     }
   }
+
+  // ==========================================
+  // CARREGAMENTO INICIAL
+  // ==========================================
 
   useEffect(() => {
 
@@ -297,35 +373,85 @@ async function handleValidarChave(reservationId) {
   }, []);
 
   // ==========================================
-  // SINCRONIZAÇÃO AUTOMÁTICA
+  // SOCKET.IO — ATUALIZAÇÃO EM TEMPO REAL
   // ==========================================
 
+  useEffect(() => {
 
-useEffect(() => {
+    function aoConectar() {
 
-    function atualizarReservas() {
-        console.log('Atualizando reservas via Socket.IO');
+      console.log(
+        'Mobile conectado ao Live Service:',
+        socket.id
+      );
 
-        carregarReservas();
+      carregarReservas();
+
     }
 
-    socket.on('connect', () => {
-        console.log('Mobile conectado ao Live Service');
-        atualizarReservas();
-    });
+    function aoReceberEvento(evento) {
 
-    socket.on('reservationEvent', atualizarReservas);
+      console.log(
+        'Evento recebido no Mobile:',
+        evento
+      );
 
-    socket.connect();
+      carregarReservas();
 
+    }
+
+    function aoOcorrerErro(error) {
+
+      console.log(
+        'Erro Socket.IO:',
+        error.message
+      );
+
+    }
+
+    function aoDesconectar(motivo) {
+
+      console.log(
+        'Socket.IO desconectado:',
+        motivo
+      );
+
+    }
+
+    // Registrar eventos
+    socket.on('connect', aoConectar);
+    socket.on('reservationEvent', aoReceberEvento);
+    socket.on('connect_error', aoOcorrerErro);
+    socket.on('disconnect', aoDesconectar);
+
+    // Conectar ao Live Service
+    if (!socket.connected) {
+
+      socket.connect();
+
+    } else {
+
+      aoConectar();
+
+    }
+
+    // Remover listeners ao desmontar o componente
     return () => {
-        socket.off('connect');
-        socket.off('reservationEvent', atualizarReservas);
-        socket.disconnect();
+
+      socket.off('connect', aoConectar);
+      socket.off('reservationEvent', aoReceberEvento);
+      socket.off('connect_error', aoOcorrerErro);
+      socket.off('disconnect', aoDesconectar);
+
+      socket.disconnect();
+
     };
 
-}, []);
+  }, []);
 
+  // ==========================================
+  // SINCRONIZAÇÃO AUTOMÁTICA
+  // ==========================================
 
   useEffect(() => {
 
@@ -345,7 +471,9 @@ useEffect(() => {
         await sincronizarOperacoes();
 
         if (!desmontado) {
+
           await carregarReservas();
+
         }
 
       } catch (error) {
@@ -368,6 +496,31 @@ useEffect(() => {
     };
 
   }, []);
+
+  // ==========================================
+  // ATUALIZAÇÃO MANUAL
+  // ==========================================
+
+  async function handleAtualizarReservas() {
+
+    setAtualizando(true);
+
+    try {
+
+      await sincronizarOperacoes();
+      await carregarReservas();
+
+    } catch (error) {
+
+      console.error(
+        'Erro ao atualizar reservas:',
+        error.message
+      );
+
+      setAtualizando(false);
+
+    }
+  }
 
   // ==========================================
   // INTERFACE
@@ -407,12 +560,9 @@ useEffect(() => {
 
           contentContainerStyle={styles.lista}
 
-          refreshing={carregando}
+          refreshing={atualizando}
 
-          onRefresh={async () => {
-            setCarregando(true);
-            await carregarReservas();
-          }}
+          onRefresh={handleAtualizarReservas}
 
           ListHeaderComponent={
 
@@ -421,9 +571,11 @@ useEffect(() => {
               <ReservationForm />
 
               {erro ? (
+
                 <Text style={styles.erro}>
                   {erro}
                 </Text>
+
               ) : null}
 
               <Text style={styles.tituloSecao}>
@@ -497,7 +649,7 @@ useEffect(() => {
                 Chave digital
               </Text>
 
-              {/* GERAR CHAVE */}
+              {/* GERAR CHAVE DIGITAL */}
 
               <TouchableOpacity
 
@@ -524,7 +676,7 @@ useEffect(() => {
 
               </TouchableOpacity>
 
-              {/* CONSULTAR CHAVE LOCAL */}
+              {/* CONSULTAR CHAVE DIGITAL */}
 
               <TouchableOpacity
 
