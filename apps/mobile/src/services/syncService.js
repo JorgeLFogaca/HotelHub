@@ -5,28 +5,34 @@ import { AppState } from 'react-native';
 
 import {
     buscarOperacoesPendentes,
-    marcarSincronizada
+    marcarSincronizada,
+    marcarConflito
 } from '../database/database';
 
 let sincronizando = false;
 
 export async function sincronizarOperacoes() {
+
     if (sincronizando) return;
 
-    const rede = await NetInfo.fetch();
-
-    if (
-        rede.isConnected === false ||
-        rede.isInternetReachable === false
-    ) {
-        console.log('Sem conexão. Sincronização adiada.');
-        return;
-    }
-
+    // Bloquear chamadas simultâneas imediatamente
     sincronizando = true;
 
     try {
+
+        const rede = await NetInfo.fetch();
+
+        if (
+            rede.isConnected === false ||
+            rede.isInternetReachable === false
+        ) {
+            console.log('Sem conexão. Sincronização adiada.');
+            return;
+        }
+
         const operacoes = await buscarOperacoesPendentes();
+
+        if (operacoes.length === 0) return;
 
         console.log(
             'Operações pendentes:',
@@ -34,12 +40,15 @@ export async function sincronizarOperacoes() {
         );
 
         for (const operacao of operacoes) {
+
             try {
+
                 if (operacao.tipo !== 'reservation.create') {
                     console.log(
                         'Tipo de operação não suportado:',
                         operacao.tipo
                     );
+
                     continue;
                 }
 
@@ -64,18 +73,33 @@ export async function sincronizarOperacoes() {
                 );
 
             } catch (error) {
+
                 const status = error.response?.status;
 
+                // Tratar conflitos de sobreposição
                 if (status === 409) {
+
+                    await marcarConflito(operacao.id);
+
                     console.log(
-                        'Conflito na sincronização:',
+                        'Operação marcada como conflito:',
                         operacao.id,
                         error.response?.data?.error
                     );
 
-                    // Não reenvia continuamente uma operação conflitante
-                    // até que o operador resolva o problema.
-                    // Vamos registrar o conflito na próxima etapa.
+                    continue;
+                }
+
+                // Tratar indisponibilidade do servidor
+                if (
+                    error.code === 'ECONNABORTED' ||
+                    error.code === 'ETIMEDOUT' ||
+                    error.code === 'ERR_NETWORK'
+                ) {
+                    console.log(
+                        'Servidor indisponível. Sincronização adiada.'
+                    );
+
                     break;
                 }
 
@@ -84,57 +108,67 @@ export async function sincronizarOperacoes() {
                     error.message
                 );
 
-                // Mantém a operação pendente para nova tentativa.
                 break;
             }
         }
 
     } catch (error) {
+
         console.error(
             'Erro ao sincronizar operações:',
             error.message
         );
+
     } finally {
+
         sincronizando = false;
+
     }
 }
 
-
 export function monitorarConexao() {
-    const INTERVALO = 20000; // 20 segundos
 
-    // Sincronizar ao detectar conectividade
+    const INTERVALO = 20000;
+
+    // Monitorar alterações de conectividade
     const unsubscribeNetInfo = NetInfo.addEventListener(state => {
+
         if (
             state.isConnected &&
             state.isInternetReachable !== false
         ) {
             sincronizarOperacoes();
         }
+
     });
 
-    // Sincronizar quando o aplicativo voltar ao primeiro plano
+    // Sincronizar ao retornar ao aplicativo
     const subscriptionAppState = AppState.addEventListener(
         'change',
         estado => {
+
             if (estado === 'active') {
                 sincronizarOperacoes();
             }
+
         }
     );
 
-    // Tentar novamente periodicamente enquanto o app estiver aberto
+    // Tentativa periódica de sincronização
     const intervalo = setInterval(() => {
+
         if (AppState.currentState === 'active') {
             sincronizarOperacoes();
         }
+
     }, INTERVALO);
 
-    // Limpar os listeners quando o componente desmontar
+    // Limpar monitoramento
     return () => {
+
         unsubscribeNetInfo();
         subscriptionAppState.remove();
         clearInterval(intervalo);
+
     };
 }
-

@@ -124,7 +124,7 @@ async function start() {
     try {
         await connectRabbitMQ();
 
-        server.listen(PORT, () => {
+        server.listen(PORT, '0.0.0.0', () => {
             console.log(`Live Service rodando na porta ${PORT}`);
         });
     } catch (error) {
