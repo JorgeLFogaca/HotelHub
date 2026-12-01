@@ -175,12 +175,19 @@ async function updateReservationStatus(req, res) {
         return res.status(200).json(reservation);
 
     } catch (error) {
-        console.error('Erro ao atualizar reserva:', error.message);
+    console.error('Erro ao atualizar status:', error.message);
 
-        return res.status(500).json({
-            error: 'Erro interno do servidor'
+    // Conflito de reservas sobrepostas
+    if (error.code === '23P01') {
+        return res.status(409).json({
+            error: 'Não é possível confirmar esta reserva. O quarto já possui outra reserva pendente ou confirmada para o mesmo período.'
         });
     }
+
+    return res.status(500).json({
+        error: 'Erro interno ao atualizar o status da reserva.'
+    });
+}
 }
 
 async function checkin(req, res) {

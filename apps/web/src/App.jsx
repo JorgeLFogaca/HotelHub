@@ -36,6 +36,24 @@ function App() {
         }
     }
 
+    async function alterarStatus(id, novoStatus) {
+        try {
+            await api.patch(`/reservations/${id}/status`, {
+                status: novoStatus
+            });
+
+            await carregarReservas();
+
+        } catch (error) {
+            console.error('Erro ao alterar status:', error);
+
+            alert(
+                error.response?.data?.error ||
+                'Não foi possível alterar o status da reserva.'
+            );
+        }
+    }
+
     // Carregar reservas e conectar ao WebSocket
     useEffect(() => {
         carregarReservas();
@@ -206,13 +224,26 @@ function App() {
                                                 {reserva.status}
                                             </span>
                                         </td>
-
+                                        <td>
+                                            <select
+                                                className="status-select"
+                                                value={reserva.status}
+                                                onChange={(e) =>
+                                                    alterarStatus(reserva.id, e.target.value)
+                                                }
+                                            >
+                                                <option value="pending">Pendente</option>
+                                                <option value="confirmed">Confirmada</option>
+                                                <option value="cancelled">Cancelada</option>
+                                                <option value="completed">Concluída</option>
+                                            </select>
+                                        </td>
                                     </tr>
                                 ))}
 
                                 {reservas.length === 0 && (
                                     <tr>
-                                        <td colSpan="6">
+                                        <td colSpan="7">
                                             Nenhuma reserva encontrada.
                                         </td>
                                     </tr>

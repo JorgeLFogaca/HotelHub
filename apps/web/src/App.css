@@ -286,6 +286,41 @@ th {
     transform: translateY(-2px);
 }
 
+
+/* ALTERAÇÃO DE STATUS DAS RESERVAS */
+
+.status-select {
+    width: 150px;
+    padding: 9px 12px;
+
+    background: #f8fcfe;
+    color: #03465c;
+
+    border: 1px solid #b6e3f5;
+    border-radius: 8px;
+
+    font-size: 13px;
+    font-family: inherit;
+
+    cursor: pointer;
+
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.status-select:hover {
+    background: #eaf7fc;
+    border-color: #176b87;
+}
+
+.status-select:focus {
+    outline: none;
+    border-color: #176b87;
+    box-shadow: 0 0 0 3px rgba(23, 107, 135, 0.15);
+}
+
+
 /* BOTÃO DESABILITADO */
 
 .reservation-form button[type="submit"]:disabled {
@@ -332,3 +367,4 @@ th {
         text-align: center;
     }
 }
+
